@@ -1,0 +1,529 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StaffRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum DinerSessionStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum OtpPurpose {
+  DINER_SIGN_IN
+  EMAIL_VERIFY
+  PHONE_VERIFY
+}
+
+enum OrderStatus {
+  PLACED
+  RECEIVED
+  ACCEPTED
+  PREPARING
+  READY
+  SERVED
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  NOT_REQUIRED
+}
+
+enum OrderActorType {
+  SYSTEM
+  DINER
+  STAFF
+}
+
+enum ReservationStatus {
+  REQUESTED
+  CONFIRMED
+  SEATED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum OfferType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+model Restaurant {
+  id                       String             @id @default(uuid()) @db.Uuid
+  name                     String             @db.VarChar(120)
+  slug                     String             @unique @db.VarChar(80)
+  timezone                 String             @db.VarChar(64)
+  currency                 String             @db.Char(3)
+  operatingHours           Json?
+  taxConfiguration         Json?
+  serviceChargeBasisPoints Int                @default(0)
+  isOrderingOpen           Boolean            @default(false)
+  isActive                 Boolean            @default(true)
+  createdAt                DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime           @updatedAt @db.Timestamptz(3)
+  memberships              StaffMembership[]
+  tables                   DiningTable[]
+  qrTokens                 TableQrToken[]
+  dinerSessions            DinerSession[]
+  otpChallenges            OtpChallenge[]
+  categories               Category[]
+  menuItems                MenuItem[]
+  modifierGroups           ModifierGroup[]
+  modifierOptions          ModifierOption[]
+  orders                   Order[]
+  orderItems               OrderItem[]
+  orderStatusEvents        OrderStatusEvent[]
+  auditEvents              AuditEvent[]
+  reservations             Reservation[]
+  offers                   Offer[]
+  blogPosts                BlogPost[]
+  websitePages             WebsitePage[]
+
+  @@index([isActive, isOrderingOpen])
+}
+
+model User {
+  id                String             @id @default(uuid()) @db.Uuid
+  name              String             @default("") @db.VarChar(120)
+  email             String             @unique @db.VarChar(320)
+  emailVerified     Boolean            @default(false)
+  image             String?            @db.VarChar(2048)
+  twoFactorEnabled  Boolean            @default(false)
+  phone             String?            @unique @db.VarChar(32)
+  displayName       String?            @db.VarChar(120)
+  emailVerifiedAt   DateTime?          @db.Timestamptz(3)
+  phoneVerifiedAt   DateTime?          @db.Timestamptz(3)
+  disabledAt        DateTime?          @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  memberships       StaffMembership[]
+  sessions          Session[]
+  accounts          Account[]
+  twoFactor         TwoFactor?
+  dinerSessions     DinerSession[]
+  orders            Order[]
+  orderStatusEvents OrderStatusEvent[]
+  auditEvents       AuditEvent[]
+
+  @@index([disabledAt])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  expiresAt DateTime @db.Timestamptz(3)
+  token     String   @unique @db.VarChar(255)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  ipAddress String?  @db.VarChar(128)
+  userAgent String?  @db.VarChar(512)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  accountId             String    @db.VarChar(255)
+  providerId            String    @db.VarChar(100)
+  userId                String    @db.Uuid
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String   @db.VarChar(255)
+  value      String   @db.Text
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@index([expiresAt])
+}
+
+model TwoFactor {
+  id                      String    @id @default(uuid()) @db.Uuid
+  secret                  String    @db.Text
+  backupCodes             String    @db.Text
+  userId                  String    @unique @db.Uuid
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RateLimit {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique @db.VarChar(255)
+  count       Int
+  lastRequest BigInt
+}
+
+model StaffMembership {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  userId       String     @db.Uuid
+  role         StaffRole  @default(STAFF)
+  permissions  Json?
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, userId])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, role, isActive])
+}
+
+model DiningTable {
+  id              String         @id @default(uuid()) @db.Uuid
+  restaurantId    String         @db.Uuid
+  label           String         @db.VarChar(40)
+  capacity        Int
+  area            String?        @db.VarChar(80)
+  isActive        Boolean        @default(true)
+  orderingEnabled Boolean        @default(true)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @db.Timestamptz(3)
+  restaurant      Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  qrTokens        TableQrToken[]
+  dinerSessions   DinerSession[]
+  orders          Order[]
+  reservations    Reservation[]
+
+  @@unique([restaurantId, label])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, isActive, orderingEnabled])
+}
+
+model TableQrToken {
+  id           String      @id @default(uuid()) @db.Uuid
+  restaurantId String      @db.Uuid
+  tableId      String      @db.Uuid
+  tokenHash    String      @unique @db.Char(64)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime?   @db.Timestamptz(3)
+  revokedAt    DateTime?   @db.Timestamptz(3)
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table        DiningTable @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@index([tableId, restaurantId, revokedAt])
+  @@index([expiresAt])
+}
+
+model DinerSession {
+  id           String             @id @default(uuid()) @db.Uuid
+  userId       String             @db.Uuid
+  restaurantId String             @db.Uuid
+  tableId      String             @db.Uuid
+  status       DinerSessionStatus @default(ACTIVE)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime           @db.Timestamptz(3)
+  revokedAt    DateTime?          @db.Timestamptz(3)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table        DiningTable        @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  orders       Order[]
+
+  @@unique([id, userId, restaurantId, tableId])
+  @@index([userId, expiresAt, status])
+  @@index([restaurantId, tableId, expiresAt, status])
+}
+
+model OtpChallenge {
+  id                    String      @id @default(uuid()) @db.Uuid
+  destinationNormalized String      @db.VarChar(320)
+  purpose               OtpPurpose
+  codeHash              String      @db.VarChar(255)
+  restaurantId          String?     @db.Uuid
+  createdAt             DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt             DateTime    @db.Timestamptz(3)
+  consumedAt            DateTime?   @db.Timestamptz(3)
+  lastSentAt            DateTime    @default(now()) @db.Timestamptz(3)
+  attemptCount          Int         @default(0)
+  maxAttempts           Int         @default(5)
+  restaurant            Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@index([destinationNormalized, purpose, expiresAt])
+  @@index([restaurantId, createdAt])
+  @@index([expiresAt])
+}
+
+model Category {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  name         String     @db.VarChar(100)
+  slug         String     @db.VarChar(120)
+  description  String?    @db.VarChar(500)
+  sortOrder    Int        @default(0)
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  menuItems    MenuItem[]
+
+  @@unique([restaurantId, slug])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, isActive, sortOrder])
+}
+
+model MenuItem {
+  id             String          @id @default(uuid()) @db.Uuid
+  restaurantId   String          @db.Uuid
+  categoryId     String          @db.Uuid
+  name           String          @db.VarChar(140)
+  slug           String          @db.VarChar(160)
+  description    String?         @db.VarChar(1000)
+  priceMinor     Int
+  imageUrl       String?         @db.VarChar(2048)
+  dietaryLabels  String[]        @default([])
+  isFeatured     Boolean         @default(false)
+  isActive       Boolean         @default(true)
+  isAvailable    Boolean         @default(true)
+  stockQuantity  Int?
+  sortOrder      Int             @default(0)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  category       Category        @relation(fields: [categoryId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  modifierGroups ModifierGroup[]
+  orderItems     OrderItem[]
+
+  @@unique([restaurantId, slug])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, categoryId, isActive, isAvailable, sortOrder])
+  @@index([restaurantId, isFeatured, isActive])
+}
+
+model ModifierGroup {
+  id            String           @id @default(uuid()) @db.Uuid
+  restaurantId  String           @db.Uuid
+  menuItemId    String           @db.Uuid
+  name          String           @db.VarChar(100)
+  minSelections Int              @default(0)
+  maxSelections Int              @default(1)
+  sortOrder     Int              @default(0)
+  isActive      Boolean          @default(true)
+  restaurant    Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  menuItem      MenuItem         @relation(fields: [menuItemId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  options       ModifierOption[]
+
+  @@unique([id, restaurantId])
+  @@unique([restaurantId, menuItemId, name])
+  @@index([restaurantId, menuItemId, isActive, sortOrder])
+}
+
+model ModifierOption {
+  id              String        @id @default(uuid()) @db.Uuid
+  restaurantId    String        @db.Uuid
+  groupId         String        @db.Uuid
+  name            String        @db.VarChar(100)
+  priceDeltaMinor Int           @default(0)
+  isActive        Boolean       @default(true)
+  sortOrder       Int           @default(0)
+  restaurant      Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  group           ModifierGroup @relation(fields: [groupId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@index([restaurantId, groupId, isActive, sortOrder])
+}
+
+model Order {
+  id                 String             @id @default(uuid()) @db.Uuid
+  restaurantId       String             @db.Uuid
+  tableId            String             @db.Uuid
+  dinerUserId        String             @db.Uuid
+  dinerSessionId     String             @db.Uuid
+  orderNumber        String             @db.VarChar(32)
+  idempotencyKey     String             @db.VarChar(128)
+  status             OrderStatus        @default(PLACED)
+  paymentStatus      PaymentStatus      @default(PENDING)
+  currency           String             @db.Char(3)
+  subtotalMinor      Int
+  discountMinor      Int                @default(0)
+  taxMinor           Int                @default(0)
+  serviceChargeMinor Int                @default(0)
+  totalMinor         Int
+  customerNote       String?            @db.VarChar(1000)
+  estimatedReadyAt   DateTime?          @db.Timestamptz(3)
+  placedAt           DateTime           @default(now()) @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  restaurant         Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table              DiningTable        @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  diner              User               @relation(fields: [dinerUserId], references: [id], onDelete: Restrict)
+  dinerSession       DinerSession       @relation(fields: [dinerSessionId, dinerUserId, restaurantId, tableId], references: [id, userId, restaurantId, tableId], onDelete: Restrict)
+  items              OrderItem[]
+  statusEvents       OrderStatusEvent[]
+
+  @@unique([restaurantId, orderNumber])
+  @@unique([restaurantId, idempotencyKey])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, status, placedAt])
+  @@index([restaurantId, tableId, placedAt])
+  @@index([dinerUserId, placedAt])
+}
+
+model OrderItem {
+  id                String     @id @default(uuid()) @db.Uuid
+  restaurantId      String     @db.Uuid
+  orderId           String     @db.Uuid
+  menuItemId        String     @db.Uuid
+  itemNameSnapshot  String     @db.VarChar(140)
+  quantity          Int
+  unitPriceMinor    Int
+  lineTotalMinor    Int
+  modifiersSnapshot Json?
+  note              String?    @db.VarChar(500)
+  createdAt         DateTime   @default(now()) @db.Timestamptz(3)
+  restaurant        Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  order             Order      @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  menuItem          MenuItem   @relation(fields: [menuItemId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@index([orderId, restaurantId])
+  @@index([menuItemId, restaurantId])
+}
+
+model OrderStatusEvent {
+  id              String         @id @default(uuid()) @db.Uuid
+  restaurantId    String         @db.Uuid
+  orderId         String         @db.Uuid
+  fromStatus      OrderStatus?
+  toStatus        OrderStatus
+  actorType       OrderActorType
+  actorUserId     String?        @db.Uuid
+  actorRoleAtTime String?        @db.VarChar(40)
+  note            String?        @db.VarChar(500)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  restaurant      Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  order           Order          @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+  actor           User?          @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, restaurantId, createdAt])
+  @@index([restaurantId, actorUserId, createdAt])
+}
+
+model AuditEvent {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  actorUserId  String?    @db.Uuid
+  action       String     @db.VarChar(100)
+  targetType   String     @db.VarChar(80)
+  targetId     String?    @db.VarChar(80)
+  metadata     Json?
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  actor        User?      @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, createdAt])
+  @@index([restaurantId, targetType, targetId])
+  @@index([actorUserId, createdAt])
+}
+
+model Reservation {
+  id            String            @id @default(uuid()) @db.Uuid
+  restaurantId  String            @db.Uuid
+  guestName     String            @db.VarChar(120)
+  email         String?           @db.VarChar(320)
+  phone         String?           @db.VarChar(32)
+  tableId       String?           @db.Uuid
+  partySize     Int
+  reservationAt DateTime          @db.Timestamptz(3)
+  note          String?           @db.VarChar(1000)
+  status        ReservationStatus @default(REQUESTED)
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(3)
+  restaurant    Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table         DiningTable?      @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Restrict)
+
+  @@index([restaurantId, reservationAt, status])
+  @@index([restaurantId, tableId, reservationAt, status])
+  @@index([restaurantId, phone])
+}
+
+model Offer {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  code         String     @db.VarChar(32)
+  title        String     @db.VarChar(120)
+  description  String?    @db.VarChar(500)
+  type         OfferType
+  value        Int
+  startsAt     DateTime   @db.Timestamptz(3)
+  endsAt       DateTime   @db.Timestamptz(3)
+  usageLimit   Int?
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, code])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, isActive, startsAt, endsAt])
+}
+
+model BlogPost {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  slug         String     @db.VarChar(160)
+  title        String     @db.VarChar(180)
+  excerpt      String?    @db.VarChar(500)
+  body         String     @db.Text
+  imageUrl     String?    @db.VarChar(2048)
+  isPublished  Boolean    @default(false)
+  publishedAt  DateTime?  @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, slug])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, isPublished, publishedAt])
+}
+
+model WebsitePage {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  slug         String     @db.VarChar(120)
+  title        String     @db.VarChar(180)
+  content      String     @db.Text
+  isPublished  Boolean    @default(false)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+
+  @@unique([restaurantId, slug])
+  @@unique([id, restaurantId])
+  @@index([restaurantId, isPublished, updatedAt])
+}

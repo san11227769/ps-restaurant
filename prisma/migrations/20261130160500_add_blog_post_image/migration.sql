@@ -1,0 +1,2 @@
+ALTER TABLE "BlogPost"
+ADD COLUMN "imageUrl" VARCHAR(2048);
