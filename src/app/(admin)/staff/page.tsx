@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { AdminPageBoundary } from "@/components/layouts/admin-page";
 import { requireAdminWorkspace } from "@/lib/admin/workspace";
 import { prisma } from "@/lib/prisma";
-
+import { connection } from "next/server";
 const activeOrderStatuses = [
   "PLACED",
   "RECEIVED",
@@ -168,14 +168,22 @@ type StaffPortalPageProps = {
   searchParams: Promise<{ period?: string | string[] }>;
 };
 
-export default function StaffPortalPage(props: StaffPortalPageProps) {
+// export default function StaffPortalPage(props: StaffPortalPageProps) {
+//   return (
+//     <AdminPageBoundary>
+//       <StaffPortalContent {...props} />
+//     </AdminPageBoundary>
+//   );
+// }
+export default async function StaffPortalPage(props: StaffPortalPageProps) {
+  await connection();
+
   return (
     <AdminPageBoundary>
       <StaffPortalContent {...props} />
     </AdminPageBoundary>
   );
 }
-
 async function StaffPortalContent({
   searchParams,
 }: StaffPortalPageProps) {
