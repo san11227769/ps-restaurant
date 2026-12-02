@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  useCallback,
+  useEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -178,12 +180,13 @@ export function RichTextEditor({
   const editorRef = useRef<HTMLDivElement>(null);
   const hiddenInputRef = useRef<HTMLInputElement>(null);
   const selectionRef = useRef<Range | null>(null);
+  const [error, setError] = useState("");
   const [characterCount, setCharacterCount] = useState(
     richTextPlainText(initialDocument).length,
   );
   const encodedValue = serializeRichTextContent(initialDocument);
 
-  function rememberSelection() {
+  const rememberSelection = useCallback(() => {
     const selection = window.getSelection();
     const root = editorRef.current;
     if (!selection || !root || !selection.rangeCount) return;
@@ -191,17 +194,37 @@ export function RichTextEditor({
     if (root.contains(range.startContainer) && root.contains(range.endContainer)) {
       selectionRef.current = range.cloneRange();
     }
-  }
+  }, []);
 
-  function syncContent() {
+  const syncContent = useCallback(() => {
     const root = editorRef.current;
     const hiddenInput = hiddenInputRef.current;
-    if (!root || !hiddenInput) return;
+    if (!root || !hiddenInput) return false;
     const document = readEditableDocument(root, maximumLength);
+    const plainText = richTextPlainText(document);
     hiddenInput.value = serializeRichTextContent(document);
-    setCharacterCount(richTextPlainText(document).length);
+    setCharacterCount(plainText.length);
+    if (plainText.trim()) setError("");
     rememberSelection();
-  }
+    return Boolean(plainText.trim());
+  }, [maximumLength, rememberSelection]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    const form = editor?.closest("form");
+    if (!editor || !form) return;
+    const editorElement = editor;
+
+    function handleSubmit(event: Event) {
+      if (syncContent()) return;
+      event.preventDefault();
+      setError(`${label} is required.`);
+      editorElement.focus();
+    }
+
+    form.addEventListener("submit", handleSubmit);
+    return () => form.removeEventListener("submit", handleSubmit);
+  }, [label, syncContent]);
 
   function applyCommand(command: ToolbarCommand) {
     const selection = window.getSelection();
@@ -220,10 +243,7 @@ export function RichTextEditor({
   }
 
   return (
-    <div
-      className="rich-text-field"
-      onSubmitCapture={syncContent}
-    >
+    <div className="rich-text-field">
       <span className="rich-text-label">{label}</span>
       <div className="rich-text-editor">
         <div aria-label={`${label} formatting`} className="rich-text-toolbar" role="toolbar">
@@ -248,7 +268,10 @@ export function RichTextEditor({
         </div>
         <div
           aria-label={label}
+          aria-describedby={error ? `${name}-error` : undefined}
+          aria-invalid={error ? true : undefined}
           aria-multiline="true"
+          aria-required="true"
           className="rich-text-surface"
           contentEditable
           data-placeholder={`Write ${label.toLowerCase()} here…`}
@@ -272,6 +295,11 @@ export function RichTextEditor({
           type="hidden"
         />
       </div>
+      {error ? (
+        <p className="field-error" id={`${name}-error`} role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className="rich-text-footer">
         <span>Use the toolbar to format headings, text, and lists.</span>
         <span className={characterCount > maximumLength ? "is-over-limit" : undefined}>

@@ -29,16 +29,6 @@ export function StaffLoginForm() {
         return;
       }
 
-      if (
-        result.data &&
-        "twoFactorRedirect" in result.data &&
-        result.data.twoFactorRedirect === true
-      ) {
-        setError("This account requires two-step verification, which is not configured in this portal yet.");
-        setIsSubmitting(false);
-        return;
-      }
-
       router.replace("/staff");
       router.refresh();
     } catch {

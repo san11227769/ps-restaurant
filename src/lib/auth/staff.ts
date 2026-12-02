@@ -1,7 +1,6 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { nextCookies } from "better-auth/next-js";
-import { twoFactor } from "better-auth/plugins";
 import { prisma } from "@/lib/prisma";
 
 const secret = process.env.SESSION_SECRET;
@@ -38,10 +37,5 @@ export const staffAuth = betterAuth({
       },
     },
   },
-  plugins: [
-    twoFactor({
-      issuer: "PS Aura",
-    }),
-    nextCookies(),
-  ],
+  plugins: [nextCookies()],
 });
