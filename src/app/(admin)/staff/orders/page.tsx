@@ -1,8 +1,7 @@
 import { AdminPage, AdminPageBoundary } from "@/components/layouts/admin-page";
-import {
-  markOrderPaymentReceivedAction,
-  updateOrderStatusAction,
-} from "@/app/(admin)/staff/actions";
+import { MarkOrderPaidForm } from "@/components/admin/mark-order-paid-form";
+import { UpdateOrderStatusForm } from "@/components/admin/update-order-status-form";
+import { OrderStatus, PaymentStatus } from "@/generated/prisma/enums";
 import { orderTransitions } from "@/lib/admin/order-transitions";
 import { requireAdminWorkspace } from "@/lib/admin/workspace";
 import { prisma } from "@/lib/prisma";
@@ -45,10 +44,13 @@ async function OrdersPageContent() {
         {orders.length ? (
           <div className="admin-orders-scroll">
             <table>
-              <thead><tr><th>Order</th><th>Table</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Update</th></tr></thead>
+              <thead><tr><th>Order</th><th>Table</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
                 {orders.map((order) => {
                   const transitions = orderTransitions[order.status];
+                  const canMarkPaid =
+                    order.status === OrderStatus.COMPLETED &&
+                    order.paymentStatus === PaymentStatus.PENDING;
                   const customer = order.diner.displayName || order.diner.name || order.diner.email;
                   return (
                     <tr key={order.id}>
@@ -61,30 +63,21 @@ async function OrdersPageContent() {
                         <span className={`admin-payment is-${order.paymentStatus.toLowerCase().replaceAll("_", "-")}`}>
                           {order.paymentStatus.replaceAll("_", " ")}
                         </span>
-                        {order.paymentStatus === "PENDING" ? (
-                          <form action={markOrderPaymentReceivedAction} className="admin-inline-form">
-                            <input name="orderId" type="hidden" value={order.id} />
-                            <button
-                              aria-label={`Mark payment as paid for order ${order.orderNumber}`}
-                              type="submit"
-                            >
-                              Mark paid
-                            </button>
-                          </form>
-                        ) : null}
                       </td>
                       <td><span className={`admin-order-status is-${order.status.toLowerCase()}`}>{order.status}</span></td>
-                      <td>
-                        {transitions.length ? (
-                          <form action={updateOrderStatusAction} className="admin-inline-form">
-                            <input name="orderId" type="hidden" value={order.id} />
-                            <select aria-label={`Next status for order ${order.orderNumber}`} name="status" required defaultValue="">
-                              <option disabled value="">Choose</option>
-                              {transitions.map((status) => <option key={status} value={status}>{status}</option>)}
-                            </select>
-                            <button type="submit">Update</button>
-                          </form>
-                        ) : <span className="admin-muted">Final</span>}
+                      <td className="admin-order-actions-cell">
+                        <div className="admin-order-actions">
+                          {transitions.length ? (
+                            <UpdateOrderStatusForm
+                              orderId={order.id}
+                              orderNumber={order.orderNumber}
+                              transitions={transitions}
+                            />
+                          ) : <span className="admin-muted">Final</span>}
+                          {canMarkPaid ? (
+                            <MarkOrderPaidForm orderId={order.id} orderNumber={order.orderNumber} />
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );

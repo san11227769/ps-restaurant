@@ -304,20 +304,28 @@ export async function setMenuAvailabilityAction(formData: FormData) {
   );
 }
 
-export async function updateOrderStatusAction(formData: FormData) {
+export async function updateOrderStatusAction(
+  _previousState: { error: string },
+  formData: FormData,
+): Promise<{ error: string }> {
   const workspace = await requireWorkspace();
   const orderId = requiredText(formData, "orderId", "Order");
   const nextStatus = parseOrderStatus(requiredText(formData, "status", "Status"));
-  if (!nextStatus) throw new Error("Choose a valid order status.");
+  if (!nextStatus) return { error: "Choose a valid order status." };
 
-  await prisma.$transaction(async (transaction) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const order = await transaction.order.findFirst({
       where: { id: orderId, restaurantId: workspace.restaurant.id },
       select: { id: true, status: true, orderNumber: true },
     });
-    if (!order) throw new Error("The requested order was not found.");
+    if (!order) return { error: "The requested order was not found." };
     if (!orderTransitions[order.status].includes(nextStatus)) {
-      throw new Error(`The order cannot move from ${order.status} to ${nextStatus}.`);
+      return {
+        error:
+          order.status === nextStatus
+            ? `Order ${order.orderNumber} is already ${order.status}. Choose an available next status.`
+            : `Order ${order.orderNumber} has moved to ${order.status}. Refresh and choose an available next status.`,
+      };
     }
 
     await transaction.order.update({
@@ -345,43 +353,51 @@ export async function updateOrderStatusAction(formData: FormData) {
         metadata: { orderNumber: order.orderNumber, from: order.status, to: nextStatus },
       },
     });
+    return { error: "" };
   });
+
+  if (result.error) {
+    revalidatePath("/staff/orders");
+    return result;
+  }
+
   revalidatePath("/staff");
   revalidatePath("/staff/orders");
+  revalidatePath("/staff/reports");
+  return result;
 }
 
-export async function markOrderPaymentReceivedAction(formData: FormData) {
+export async function markOrderPaymentReceivedAction(
+  _previousState: { error: string },
+  formData: FormData,
+): Promise<{ error: string }> {
   const workspace = await requireWorkspace();
   const orderId = requiredText(formData, "orderId", "Order");
-  const cancelledStatuses = [OrderStatus.REJECTED, OrderStatus.CANCELLED];
 
-  await prisma.$transaction(async (transaction) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const order = await transaction.order.findFirst({
       where: { id: orderId, restaurantId: workspace.restaurant.id },
       select: { id: true, orderNumber: true, status: true, paymentStatus: true },
     });
-    if (!order) throw new Error("The requested order was not found.");
+    if (!order) return { error: "The requested order was not found." };
     if (order.paymentStatus !== PaymentStatus.PENDING) {
-      throw new Error("Only pending payments can be marked as paid.");
+      return { error: "This order's payment is no longer pending. Refresh and try again." };
     }
-    if (
-      order.status === OrderStatus.REJECTED ||
-      order.status === OrderStatus.CANCELLED
-    ) {
-      throw new Error("Payments cannot be received for a rejected or cancelled order.");
+    if (order.status !== OrderStatus.COMPLETED) {
+      return { error: "Payment can be marked as paid only after the order is completed." };
     }
 
-    const result = await transaction.order.updateMany({
+    const updated = await transaction.order.updateMany({
       where: {
         id: order.id,
         restaurantId: workspace.restaurant.id,
         paymentStatus: PaymentStatus.PENDING,
-        status: { notIn: cancelledStatuses },
+        status: OrderStatus.COMPLETED,
       },
       data: { paymentStatus: PaymentStatus.PAID },
     });
-    if (result.count !== 1) {
-      throw new Error("The order changed while recording payment. Refresh and try again.");
+    if (updated.count !== 1) {
+      return { error: "The order changed while recording payment. Refresh and try again." };
     }
 
     await transaction.auditEvent.create({
@@ -398,10 +414,16 @@ export async function markOrderPaymentReceivedAction(formData: FormData) {
         },
       },
     });
+
+    return { error: "" };
   });
+
+  if (result.error) return result;
 
   revalidatePath("/staff");
   revalidatePath("/staff/orders");
+  revalidatePath("/staff/reports");
+  return result;
 }
 
 export async function createBlogPostAction(formData: FormData) {

@@ -1,8 +1,10 @@
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { staffAuth } from "@/lib/auth/staff";
 import { prisma } from "@/lib/prisma";
 
 export async function getStaffPrincipal(restaurantId: string) {
+  await connection();
   const session = await staffAuth.api.getSession({
     headers: await headers(),
   });

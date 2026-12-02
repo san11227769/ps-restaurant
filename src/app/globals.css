@@ -2797,6 +2797,57 @@ h2 em {
   min-height: 29px;
 }
 
+.admin-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-order-actions .admin-inline-form,
+.admin-order-actions .admin-muted {
+  margin: 0;
+}
+
+.admin-order-status-action {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+
+.admin-order-status-action .admin-form-error {
+  max-width: 220px;
+  white-space: normal;
+}
+
+.admin-payment-action {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+
+.admin-payment-action button {
+  border-color: #285d3e;
+  background: #153021;
+  color: #9fe0b0;
+  font-weight: 600;
+}
+
+.admin-payment-action button:hover {
+  border-color: #58a978;
+  background: #1a3b29;
+}
+
+.admin-payment-action button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.admin-payment-action .admin-form-error {
+  max-width: 220px;
+  white-space: normal;
+}
+
 .admin-section-link {
   color: #f1a17f;
   font-size: 10px;

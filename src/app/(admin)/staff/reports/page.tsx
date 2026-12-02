@@ -21,10 +21,13 @@ async function ReportsPageContent() {
   since.setDate(since.getDate() - 30);
   const where = { restaurantId: restaurant.id, placedAt: { gte: since } };
 
-  const [paidRevenue, orderCount, statusGroups, topItems] = await Promise.all([
+  const [paidRevenue, paidOrderCount, orderCount, statusGroups, topItems] = await Promise.all([
     prisma.order.aggregate({
       where: { ...where, paymentStatus: "PAID" },
       _sum: { totalMinor: true },
+    }),
+    prisma.order.count({
+      where: { ...where, paymentStatus: "PAID" },
     }),
     prisma.order.count({ where }),
     prisma.order.groupBy({
@@ -47,7 +50,7 @@ async function ReportsPageContent() {
       <section aria-label="Thirty day summary" className="admin-stat-grid">
         <article className="admin-stat-card"><p>Paid revenue</p><strong>{formatMoney(paidRevenue._sum.totalMinor ?? 0, restaurant.currency)}</strong></article>
         <article className="admin-stat-card"><p>Total orders</p><strong>{orderCount}</strong></article>
-        <article className="admin-stat-card"><p>Average order</p><strong>{formatMoney(orderCount ? Math.round((paidRevenue._sum.totalMinor ?? 0) / orderCount) : 0, restaurant.currency)}</strong></article>
+        <article className="admin-stat-card"><p>Average paid order</p><strong>{formatMoney(paidOrderCount ? Math.round((paidRevenue._sum.totalMinor ?? 0) / paidOrderCount) : 0, restaurant.currency)}</strong></article>
         <article className="admin-stat-card"><p>Period</p><strong>30 days</strong></article>
       </section>
       <div className="admin-module-grid admin-report-grid">
